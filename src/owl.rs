@@ -160,10 +160,19 @@ fn property_iri(property: &PropertyExpression<ArcStr>) -> Option<&str> {
 
 fn is_linkable(iri: &str) -> bool { iri.starts_with("http://") || iri.starts_with("https://") || iri.starts_with("urn:") }
 
-fn render<T: AsManchester<ArcStr>>(value: &T) -> String
-where for<'a> horned_owl::io::omn::Manchester<'a, T, ArcStr>: std::fmt::Display {
-    linkify(&value.as_manchester().to_string())
+/// Render a value in Manchester syntax, then escape and linkify it.
+trait RenderManchester {
+    fn render(&self) -> String;
 }
+
+// Hide the HRTB behind a trait: stable's old solver otherwise unifies T with &T through the blanket Display impl.
+impl<T: AsManchester<ArcStr>> RenderManchester for T
+where for<'a> horned_owl::io::omn::Manchester<'a, T, ArcStr>: std::fmt::Display
+{
+    fn render(&self) -> String { linkify(&self.as_manchester().to_string()) }
+}
+
+fn render(value: &impl RenderManchester) -> String { value.render() }
 
 fn render_property(property: &PropertyExpression<ArcStr>) -> String {
     match property {
@@ -174,16 +183,14 @@ fn render_property(property: &PropertyExpression<ArcStr>) -> String {
 }
 
 /// Push `value` under `label` when `condition` is the resource IRI.
-fn relate<T: AsManchester<ArcStr>>(condition: Option<&str>, value: &T, iri: &str, label: &str, sections: &mut Sections)
-where for<'a> horned_owl::io::omn::Manchester<'a, T, ArcStr>: std::fmt::Display {
+fn relate<T: RenderManchester>(condition: Option<&str>, value: &T, iri: &str, label: &str, sections: &mut Sections) {
     if condition == Some(iri) {
         push(sections, label, render(value));
     }
 }
 
 /// Push all members other than the resource IRI under `label`, e.g. equivalent classes.
-fn relations<T: AsManchester<ArcStr>>(items: &[T], iri: &str, iri_of: impl Fn(&T) -> Option<&str>, label: &str, sections: &mut Sections)
-where for<'a> horned_owl::io::omn::Manchester<'a, T, ArcStr>: std::fmt::Display {
+fn relations<T: RenderManchester>(items: &[T], iri: &str, iri_of: impl Fn(&T) -> Option<&str>, label: &str, sections: &mut Sections) {
     if items.iter().any(|item| iri_of(item) == Some(iri)) {
         for item in items.iter().filter(|item| iri_of(item) != Some(iri)) {
             push(sections, label, render(item));
