@@ -35,7 +35,7 @@
   :exProperty 5, ( :a :b :c);
   :blankTest [ :exProperty :o11, :o12; :p2 :o21, :o22, :o23; :p3 [:nested :o11, :o12]];
   a :ExClass;
-  rdfs:comment "an example instance."@en;
+  rdfs:comment "an example instance & friends."@en;
   rdfs:label "example instance"@en.
 
 :o11 rdfs:label "object 11"@en.

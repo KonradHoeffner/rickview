@@ -1,4 +1,4 @@
-use config::{ConfigError, Environment, File, FileFormat};
+use config::{ConfigError, File, FileFormat};
 use log::{debug, error};
 use serde::{Deserialize, Serialize};
 use sophia::iri::Iri;
@@ -71,20 +71,18 @@ impl Config {
     pub fn new() -> Result<Self, ConfigError> {
         // configuration precedence: env var > config key > default value
         // namespaces cannot be configured with env vars
-        let mut config: Config = config::Config::builder()
-            .add_source(File::from_str(DEFAULT, FileFormat::Toml))
-            .add_source(File::new("data/config.toml", FileFormat::Toml).required(false))
-            .add_source(
-                Environment::with_prefix("rickview")
-                    .try_parsing(true)
-                    .list_separator(" ")
-                    .with_list_parse_key("examples")
-                    .with_list_parse_key("title_properties")
-                    .with_list_parse_key("type_properties"),
-            )
-            .set_override("cargo_pkg_version", VERSION)?
-            .build()?
-            .try_deserialize()?;
+        let builder = config::Config::builder().add_source(File::from_str(DEFAULT, FileFormat::Toml));
+        // tests must not depend on the ignored data/config.toml, which may point to a remote knowledge base
+        #[cfg(not(test))]
+        let builder = builder.add_source(File::new("data/config.toml", FileFormat::Toml).required(false)).add_source(
+            config::Environment::with_prefix("rickview")
+                .try_parsing(true)
+                .list_separator(" ")
+                .with_list_parse_key("examples")
+                .with_list_parse_key("title_properties")
+                .with_list_parse_key("type_properties"),
+        );
+        let mut config: Config = builder.set_override("cargo_pkg_version", VERSION)?.build()?.try_deserialize()?;
         if !config.base.is_empty() && !config.base.starts_with('/') {
             eprintln!("Warning: Non-empty base path '{}' does not start with a leading '/'.", config.base);
         }

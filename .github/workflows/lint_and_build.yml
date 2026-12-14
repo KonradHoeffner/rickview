@@ -46,6 +46,8 @@ jobs:
         run: cargo fmt --check
       - name: clippy
         run: cargo clippy --no-deps --all-features
+      - name: test
+        run: cargo test --all-features
       - name: check
         run: cargo check
       - name: Install stable Rust

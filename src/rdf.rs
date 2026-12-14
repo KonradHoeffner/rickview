@@ -599,8 +599,8 @@ fn cardinality(props: &BTreeMap<String, Vec<SimpleTerm<'static>>>, key: &str, ke
 fn facet_symbol(iri: &str) -> String {
     let local = iri.rsplit(['#', '/']).next().unwrap_or(iri);
     match local {
-        "minInclusive" => ">=".to_owned(),
-        "maxInclusive" => "<=".to_owned(),
+        "minInclusive" => "≥".to_owned(),
+        "maxInclusive" => "≤".to_owned(),
         "minExclusive" => ">".to_owned(),
         "maxExclusive" => "<".to_owned(),
         "pattern" => "pattern".to_owned(),
@@ -623,7 +623,7 @@ fn blank_html(node: &SimpleTerm<'_>, depth: usize) -> String {
         return html;
     }
 
-    // OWL restriction, for example `has_value some decimal[>= 18, < 34]`.
+    // OWL restriction, for example `has_value some decimal[≥ 18, < 34]`.
     if let Some(on_property) = first_term(&props, OWL_ON_PROPERTY) {
         let property = term_html_inner(on_property, depth + 1);
         if let Some(filler) = first_term(&props, OWL_SOME_VALUES_FROM) {
@@ -658,7 +658,7 @@ fn blank_html(node: &SimpleTerm<'_>, depth: usize) -> String {
         }
     }
 
-    // Datatype with facets, for example `xsd:decimal[>= 18, < 34]`.
+    // Datatype with facets, for example `xsd:decimal[≥ 18, < 34]`.
     if let Some(datatype) = first_term(&props, OWL_ON_DATATYPE) {
         let base = term_html_inner(datatype, depth + 1);
         if let Some(restrictions) = first_term(&props, OWL_WITH_RESTRICTIONS) {
@@ -857,17 +857,32 @@ pub fn resource(subject: Iri<&str>) -> Resource {
 
 #[cfg(test)]
 mod tests {
-    use super::{facet_symbol, html_escape};
+    use super::*;
+    use crate::classes::class_tree;
+    use sophia::api::ns::owl;
+
+    fn iri(suffix: &str) -> Iri<String> { config().namespace.resolve(IriRef::new_unchecked(suffix)) }
 
     #[test]
-    fn escapes_html() {
-        assert_eq!(html_escape("a & b < c > d"), "a &amp; b &lt; c &gt; d");
-    }
-
-    #[test]
-    fn maps_datatype_facets() {
-        assert_eq!(facet_symbol("http://www.w3.org/2001/XMLSchema#minInclusive"), ">=");
-        assert_eq!(facet_symbol("http://www.w3.org/2001/XMLSchema#maxExclusive"), "<");
-        assert_eq!(facet_symbol("http://www.w3.org/2001/XMLSchema#pattern"), "pattern");
+    fn renders_example_knowledge_base() {
+        let res = resource(iri("ExInstance").as_ref());
+        assert_eq!((res.title.as_str(), res.main_type.as_deref()), ("example instance", Some("http://example.com/resource/ExClass")));
+        assert!(res.descriptions.iter().flat_map(|(_, values)| values).any(|v| v.contains("an example instance &amp; friends.")));
+        let values = &res.directs.iter().find(|(property, _)| property.contains("exProperty")).expect("no ex:exProperty").1;
+        assert!(values.iter().any(|v| v.starts_with('5')));
+        assert!(values.iter().any(|v| v.contains("ex:a") && v.contains("ex:c")), "no RDF list");
+        assert!(res.directs.iter().any(|(_, values)| values.iter().any(|v| v.contains("o11") && v.contains("o23"))), "no nested blank node");
+        let class = iri("ExClass");
+        let triple = graph()
+            .triples_matching(Some(class.as_simple()), Some(owl::equivalentClass), Any)
+            .next()
+            .expect("no owl:equivalentClass triple")
+            .expect("error fetching owl:equivalentClass triple");
+        let html = blank_html(&triple[2], 0);
+        assert!(html.contains("ex:Age") && html.contains(" and ") && html.contains("has_value") && html.contains("<b>some</b>"), "{html}");
+        assert!(html.contains("xsd:decimal") && html.contains("≥ 18, < 34]"), "{html}");
+        assert_eq!(titles().get(iri("Multilingualкласс").as_str()).expect("no title"), "пример класса");
+        let tree = class_tree();
+        assert!(tree.contains("ex:Age") && tree.contains("example class") && tree.contains("пример класса"), "{tree}");
     }
 }
